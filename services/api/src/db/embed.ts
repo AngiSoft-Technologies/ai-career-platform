@@ -1,4 +1,4 @@
-import { getAiProvider, aiEmbedWithProvider } from "../services/ai/client.js";
+import { getEmbeddingProvider, aiEmbedWithProvider } from "../services/ai/client.js";
 import { query } from "./pool.js";
 import { storeOpportunityEmbedding } from "../services/ai/semantic-search.js";
 
@@ -26,7 +26,7 @@ function buildText(row: OpportunityRow): string {
 }
 
 async function main(): Promise<void> {
-  const provider = getAiProvider();
+  const provider = getEmbeddingProvider();
   if (!provider) {
     throw new Error("AI_NOT_CONFIGURED");
   }

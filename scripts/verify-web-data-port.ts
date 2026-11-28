@@ -79,7 +79,7 @@ import {
   priceCall,
   priceCallWithFallback,
 } from "../services/api/src/services/engine/cost-tracking.js";
-import { neonDialectUrl } from "../services/api/src/services/ai/client.js";
+import { normaliseBaseUrl } from "../services/api/src/services/ai/client.js";
 import { config } from "../services/api/src/config.js";
 
 let failures = 0;
@@ -558,21 +558,18 @@ async function main(): Promise<void> {
   );
   check("a successful work returns its result", settled === "done");
 
-  // The AI provider chain: a wrong URL shape and a wrong model name are
-  // both silent, total failures of every AI-backed feature.
-  const gateway = neonDialectUrl("https://branch-api.ai.region.aws.neon.tech");
-  check(
-    "the gateway base URL gets the /v1 dialect",
-    gateway === "https://branch-api.ai.region.aws.neon.tech/v1",
-    gateway,
-  );
-  check(
-    "the gateway dialect is not appended twice",
-    neonDialectUrl("https://branch-api.ai.region.aws.neon.tech/v1") === gateway,
-  );
+  // The AI provider chain: a wrong base URL shape silently breaks every
+  // AI-backed feature. NVIDIA, Gemini, OpenRouter and OpenAI all speak the
+  // same OpenAI-compatible dialect, so one normaliser serves them all.
+  const nvidiaBase = normaliseBaseUrl("https://integrate.api.nvidia.com/v1/");
   check(
     "a trailing slash does not produce a double slash",
-    neonDialectUrl("https://branch-api.ai.region.aws.neon.tech/") === gateway,
+    nvidiaBase === "https://integrate.api.nvidia.com/v1",
+    nvidiaBase,
+  );
+  check(
+    "base URL normalisation is idempotent",
+    normaliseBaseUrl(nvidiaBase) === nvidiaBase,
   );
 
   // An unpriced model must still reserve budget, or the ceiling silently

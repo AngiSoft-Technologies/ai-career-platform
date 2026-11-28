@@ -1,4 +1,4 @@
-import { aiEmbedWithProvider, getAiProvider } from "./client.js";
+import { aiEmbedWithProvider, getEmbeddingProvider } from "./client.js";
 import { query } from "../../db/pool.js";
 import { storeOpportunityEmbedding } from "./semantic-search.js";
 
@@ -39,7 +39,7 @@ export interface EmbeddingRunResult {
 export async function refreshOpportunityEmbeddings(
   limit = Number(process.env.EMBED_LIMIT ?? 500),
 ): Promise<EmbeddingRunResult> {
-  const provider = getAiProvider();
+  const provider = getEmbeddingProvider();
   if (!provider) {
     return { embedded: 0, considered: 0, skipped: true };
   }

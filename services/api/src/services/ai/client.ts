@@ -14,15 +14,22 @@ export interface ChatMessage {
   content: string | ChatContentPart[];
 }
 
-export type AiProviderName = "neon" | "nvidia" | "openai" | "custom";
+export type AiProviderName =
+  | "nvidia"
+  | "gemini"
+  | "openrouter"
+  | "openai"
+  | "custom";
 
 export interface AiProvider {
   name: AiProviderName;
   baseUrl: string;
   apiKey: string;
   chatModel: string;
+  /** Empty string means chat-only: the provider is never used for embeddings. */
   embeddingModel: string;
   embeddingMode: EmbeddingMode;
+  headers?: Record<string, string>;
 }
 
 export class AiNotConfiguredError extends Error {
@@ -47,36 +54,8 @@ function credentialFingerprint(apiKey: string): string {
   return createHash("sha256").update(apiKey).digest("hex").slice(0, 12);
 }
 
-function normaliseBaseUrl(value: string): string {
+export function normaliseBaseUrl(value: string): string {
   return value.endsWith("/") ? value.slice(0, -1) : value;
-}
-
-/**
- * The Neon AI Gateway base URL is a **bare host** — the dialect path is ours
- * to append. `/v1` is the unified OpenAI-compatible dialect, which serves
- * both `/v1/chat/completions` and `/v1/embeddings`.
- *
- * Appending the dialect to the host matters: asking the host for
- * `/chat/completions` returns a bare `404 page not found`, which looks like
- * a wrong model rather than a wrong path.
- */
-export function neonDialectUrl(host: string): string {
-  const base = normaliseBaseUrl(host);
-  return base.endsWith("/v1") ? base : `${base}/v1`;
-}
-
-function neonProvider(): AiProvider | null {
-  if (!config.NEON_AI_GATEWAY_BASE_URL || !config.NEON_AI_GATEWAY_TOKEN) {
-    return null;
-  }
-  return {
-    name: "neon",
-    baseUrl: neonDialectUrl(config.NEON_AI_GATEWAY_BASE_URL),
-    apiKey: config.NEON_AI_GATEWAY_TOKEN,
-    chatModel: config.NEON_AI_MODEL,
-    embeddingModel: config.NEON_AI_EMBEDDING_MODEL,
-    embeddingMode: "passage",
-  };
 }
 
 function nvidiaProvider(): AiProvider | null {
@@ -88,6 +67,46 @@ function nvidiaProvider(): AiProvider | null {
     chatModel: config.NVIDIA_MODEL,
     embeddingModel: config.NVIDIA_EMBEDDING_MODEL,
     embeddingMode: "passage",
+  };
+}
+
+/**
+ * Google's OpenAI-compatible dialect. Flash is the free-tier chat model and
+ * Gemini Embedding 2 is free to use, so this is the second fallback after
+ * NVIDIA and never costs money.
+ */
+function geminiProvider(): AiProvider | null {
+  const apiKey =
+    config.GEMINI_API_KEY ??
+    config.GOOGLE_GEMINI_API_KEY ??
+    config.GOOGLE_API_KEY;
+  if (!apiKey) return null;
+  return {
+    name: "gemini",
+    baseUrl: normaliseBaseUrl(config.GEMINI_BASE_URL),
+    apiKey,
+    chatModel: config.GEMINI_MODEL,
+    embeddingModel: config.GEMINI_EMBEDDING_MODEL,
+    embeddingMode: "passage",
+  };
+}
+
+/** OpenRouter `:free` models are the third fallback. No embedded default is
+ * assumed here: embeddings there are paid unless an operator opts in by
+ * setting OPENROUTER_EMBEDDING_MODEL. */
+function openRouterProvider(): AiProvider | null {
+  if (!config.OPENROUTER_API_KEY) return null;
+  return {
+    name: "openrouter",
+    baseUrl: normaliseBaseUrl(config.OPENROUTER_BASE_URL),
+    apiKey: config.OPENROUTER_API_KEY,
+    chatModel: config.OPENROUTER_MODEL,
+    embeddingModel: config.OPENROUTER_EMBEDDING_MODEL ?? "",
+    embeddingMode: "passage",
+    headers: {
+      "HTTP-Referer": config.WEB_ORIGIN.split(",")[0]?.trim() || "https://mboqara.angisoft.co.ke",
+      "X-Title": "MboQara",
+    },
   };
 }
 
@@ -118,15 +137,22 @@ function customProvider(): AiProvider | null {
 }
 
 export function getAiProviders(): AiProvider[] {
-  const candidates = [nvidiaProvider(), neonProvider(), openAiProvider(), customProvider()].filter(
-    (provider): provider is AiProvider => provider !== null,
-  );
+  const candidates = [
+    nvidiaProvider(),
+    geminiProvider(),
+    openRouterProvider(),
+    openAiProvider(),
+    customProvider(),
+  ].filter((provider): provider is AiProvider => provider !== null);
 
   switch (config.AI_PROVIDER) {
-    case "neon":
-      return candidates.filter((provider) => provider.name === "neon");
     case "nvidia":
       return candidates.filter((provider) => provider.name === "nvidia");
+    case "gemini":
+    case "google":
+      return candidates.filter((provider) => provider.name === "gemini");
+    case "openrouter":
+      return candidates.filter((provider) => provider.name === "openrouter");
     case "openai":
       return candidates.filter((provider) => provider.name === "openai");
     case "custom":
@@ -136,8 +162,17 @@ export function getAiProviders(): AiProvider[] {
   }
 }
 
+/** Embeddings skip chat-only providers (OpenRouter by default). */
+export function getEmbeddingProviders(): AiProvider[] {
+  return getAiProviders().filter((provider) => provider.embeddingModel.length > 0);
+}
+
 export function getAiProvider(): AiProvider | null {
   return getAiProviders()[0] ?? null;
+}
+
+export function getEmbeddingProvider(): AiProvider | null {
+  return getEmbeddingProviders()[0] ?? null;
 }
 
 export function requireAiProvider(): AiProvider {
@@ -162,9 +197,9 @@ export function activeChatModel(): string {
   return getAiProvider()?.chatModel ?? config.AI_MODEL;
 }
 
-/** The embedding model the active provider will actually use. */
+/** The embedding model the active embedding provider will actually use. */
 export function activeEmbeddingModel(): string {
-  return getAiProvider()?.embeddingModel ?? config.AI_EMBEDDING_MODEL;
+  return getEmbeddingProvider()?.embeddingModel ?? config.AI_EMBEDDING_MODEL;
 }
 
 const AI_REQUEST_ATTEMPTS = 4;
@@ -209,6 +244,7 @@ async function aiRequest(
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${provider.apiKey}`,
+          ...(provider.headers ?? {}),
         },
         body: payload,
         signal: AbortSignal.timeout(config.AI_TIMEOUT_MS),
@@ -319,12 +355,20 @@ export async function aiChatDetailed(
         // `reasoning_content`. Ask the same model again with thinking
         // turned off: the work is identical, only the model stops burning
         // the budget before it answers.
-        payload = await requestChat(provider, requestedModel, messages, options, {
-          chat_template_kwargs: {
-            enable_thinking: false,
-            force_nonempty_content: true,
-          },
-        });
+        payload = await requestChat(
+          provider,
+          requestedModel,
+          messages,
+          options,
+          provider.name === "nvidia"
+            ? {
+                chat_template_kwargs: {
+                  enable_thinking: false,
+                  force_nonempty_content: true,
+                },
+              }
+            : undefined,
+        );
         const retried = (payload as {
           choices?: Array<{ message?: ChatMessageShape }>;
         }).choices;
@@ -430,7 +474,7 @@ export async function aiEmbedWithProvider(
   texts: string[],
   mode: EmbeddingMode = "query",
 ): Promise<{ provider: AiProvider; vectors: number[][] }> {
-  const providers = getAiProviders();
+  const providers = getEmbeddingProviders();
   if (providers.length === 0) throw new AiNotConfiguredError();
 
   let lastError: unknown;

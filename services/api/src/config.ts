@@ -69,8 +69,6 @@ const schema = z.object({
    */
   AUTH_OAUTH_REDIRECT_ALLOWLIST: z.string().default(""),
   NEON_REALTIME_URL: z.string().optional(),
-  NEON_AI_GATEWAY_BASE_URL: z.string().url().optional(),
-  NEON_AI_GATEWAY_TOKEN: z.string().optional(),
   INVITE_SERVICE_EMAIL: z.string().email().optional(),
   INVITE_SERVICE_PASSWORD: z.string().optional(),
   INVITE_BASE_URL: z.string().url().optional(),
@@ -112,15 +110,17 @@ const schema = z.object({
   AI_BASE_URL: z.string().url().optional(),
   AI_API_KEY: z.string().optional(),
   AI_PROVIDER: z
-    .enum(["auto", "neon", "nvidia", "openai", "custom"])
+    .enum([
+      "auto",
+      "nvidia",
+      "gemini",
+      "google",
+      "openrouter",
+      "openai",
+      "custom",
+    ])
     .default("auto"),
   AI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
-  /**
-   * Neon gateway model IDs are catalog IDs — no provider prefix. The
-   * gateway serves them on its `/v1` dialect.
-   */
-  NEON_AI_MODEL: z.string().default("gpt-4.1-mini"),
-  NEON_AI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   NVIDIA_API_KEY: z.string().optional(),
   /**
    * The same key, under the name it is actually deployed as. Both spellings
@@ -141,6 +141,25 @@ const schema = z.object({
   NVIDIA_EMBEDDING_MODEL: z
     .string()
     .default("nvidia/nemotron-3.5-embed-1b"),
+
+  /** Google's OpenAI-compatible dialect; Flash models have a free tier. */
+  GEMINI_API_KEY: z.string().optional(),
+  GOOGLE_GEMINI_API_KEY: z.string().optional(),
+  GOOGLE_API_KEY: z.string().optional(),
+  GEMINI_BASE_URL: z
+    .string()
+    .url()
+    .default("https://generativelanguage.googleapis.com/v1beta/openai"),
+  GEMINI_MODEL: z.string().default("gemini-3-flash-preview"),
+  GEMINI_EMBEDDING_MODEL: z.string().default("gemini-embedding-2-preview"),
+
+  /** OpenRouter is OpenAI-compatible; `:free` models cost nothing. */
+  OPENROUTER_API_KEY: z.string().optional(),
+  OPENROUTER_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1"),
+  OPENROUTER_MODEL: z.string().default("meta-llama/llama-3.3-70b-instruct:free"),
+  /** Optional: OpenRouter embeddings are paid unless the operator opts in. */
+  OPENROUTER_EMBEDDING_MODEL: z.string().optional(),
+
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   JOB_SOURCE_FETCH_LIMIT: z.coerce.number().int().positive().default(100),
 
