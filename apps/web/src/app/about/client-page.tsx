@@ -1,501 +1,249 @@
-"use client";
-
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { MarketingLayout } from "@/components/marketing/layout";
-import { MediaSlider, type MediaSlide } from "@/components/marketing/media-slider";
-import { SectionHeading } from "@/components/marketing/page-hero";
-import { InView } from "@/components/marketing/in-view";
-import { Parallax } from "@/components/marketing/parallax";
-import { BackdropVideo } from "@/components/marketing/backdrop-video";
-import { Marquee } from "@/components/marketing/marquee";
-import { Timeline, Quote } from "@/components/marketing/timeline";
-import { Faq, CtaBand } from "@/components/marketing/faq";
-import { useApi } from "@/lib/hooks";
-import {
-  ArrowRight,
-  Gauge,
-  HeartHandshake,
-  MapPin,
-  WifiOff,
-} from "lucide-react";
 
-export interface BenefitContent {
-  id: string;
-  title: string;
-  body: string;
-  icon: string;
-}
+const CDN = "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/about";
 
-export interface HeroContent {
-  id: string;
-  title: string;
-  subtitle: string;
-  description: string;
-}
-
-export interface TestimonialContent {
-  id: string;
-  name: string;
-  role: string;
-  quote: string;
-  tags: string[];
-}
-
-/** How the product came to be — the real sequence of decisions. */
-const STORY: Array<{ when: string; title: string; text: string; tone?: "signal" | "verified" | "insight" }> = [
+const chapters = [
   {
-    when: "The problem",
-    title: "Job boards that waste a candidate's week",
-    text:
-      "A Kenyan graduate searching for work opens nine tabs, applies into silence, and eventually pays an “agent” for a listing that was free. The boards publish everything; nobody tells you which of it you could actually hold.",
-    tone: "signal",
+    number: "01",
+    title: "The search after Kabarak",
+    body: (
+      <>
+        <p>
+          After graduating from Kabarak University, I began looking for work. I
+          searched hundreds of companies around the world and tried freelancing
+          platforms, hoping to find a well-paying opportunity. The search was
+          exhausting, and I was not getting the results I needed.
+        </p>
+        <p>
+          I applied to so many places that I sometimes lost track of where I had
+          sent my applications. Then a company would call to invite me to an
+          interview. I would ask, “Who are you?” I thought it might be a scam.
+          When they named the company, I sometimes told them I had never applied
+          there. I had applied; I had simply forgotten.
+        </p>
+      </>
+    ),
   },
   {
-    when: "First decision",
-    title: "Read the employers, not the aggregators",
-    text:
-      "MboQara reads company career pages directly — Workday, Oracle HCM, Taleo, and company sites across Kenya and abroad — so a role posted on an employer's own site is found the same day it appears.",
-    tone: "insight",
+    number: "02",
+    title: "It started in a spreadsheet",
+    body: (
+      <>
+        <p>
+          I first built an Excel application tracker so I could remember each
+          role, employer, application date, and follow-up. It helped with one
+          part of the problem, but the rest of the process was still scattered.
+        </p>
+        <p>
+          I had seen international websites that handled parts of a job search,
+          but I still had to find roles, write or tailor my résumé with tools
+          such as Resumonk, and then apply manually on another site. I wanted a
+          more connected experience, from discovering an opportunity to keeping
+          track of the application.
+        </p>
+      </>
+    ),
   },
   {
-    when: "Second decision",
-    title: "Answer the eligibility question up front",
-    text:
-      "Most of the indexed catalogue is posted abroad, and much of it carries a residency rule nobody reads until the rejection. So the posting's own requirements are read before a candidate spends time: can you hold this, and why not.",
-    tone: "verified",
-  },
-  {
-    when: "Third decision",
-    title: "Put a trust engine between the candidate and the scam",
-    text:
-      "Salary outliers, month-old domains, template spam, fees asked up front. Postings it holds never reach the feed — the decision is honoured, not displayed as decoration.",
-    tone: "verified",
-  },
-  {
-    when: "Today",
-    title: "One workspace for the whole search",
-    text:
-      "Discovery, truth about fit, documents drafted per role, and every application tracked — on the web, and offline on Android, because a job search in Nairobi has to survive the power going out.",
-    tone: "signal",
+    number: "03",
+    title: "Turning a personal tool into MboQara",
+    body: (
+      <>
+        <p>
+          That idea became MboQara: one place to discover opportunities, make
+          sense of how they fit, prepare application materials, and keep the
+          search organised. The goal is to reduce the busywork and missed
+          follow-ups that made my own search harder.
+        </p>
+        <p>
+          I am building it as a software developer at AngiSoft Technologies.
+          What began as a solution to a problem I lived through is becoming a
+          product I hope can help other people navigate their own job searches
+          with more clarity and control.
+        </p>
+      </>
+    ),
   },
 ];
 
-/** What the platform believes, stated so it can be checked against the product. */
-const VALUES = [
-  {
-    id: "honesty",
-    icon: <Gauge aria-hidden="true" />,
-    title: "Honesty over engagement",
-    body:
-      "A feed that keeps you scrolling is a feed that makes money. This one tells you when a role is not for you, and hides a posting it believes is a scam — even though showing it would make the numbers look better.",
-  },
-  {
-    id: "candidate",
-    icon: <HeartHandshake aria-hidden="true" />,
-    title: "Built for the candidate, not the recruiter",
-    body:
-      "Employers get a verified pipeline; candidates get the truth. When those conflict, the candidate's time wins — it is the one thing a job seeker cannot get back.",
-  },
-  {
-    id: "offline",
-    icon: <WifiOff aria-hidden="true" />,
-    title: "Assume the connection will fail",
-    body:
-      "The Android app works offline and syncs later. Data costs, load-shedding and patchy signal are the normal conditions of a Nairobi job search, not edge cases to design around later.",
-  },
-  {
-    id: "explanations",
-    icon: <ArrowRight aria-hidden="true" />,
-    title: "Every judgement shows its reasons",
-    body:
-      "A match score, an eligibility answer and a risk flag all arrive with the reasoning attached. A number you cannot argue with is not a decision — it is an opinion dressed as one.",
-  },
-];
-
-const ABOUT_STATS = [
-  {
-    value: 130,
-    suffix: "+",
-    label: "Employer boards read",
-    note: "Workday, Oracle HCM, Taleo and company career pages, across Kenya and abroad.",
-    tone: "verified" as const,
-  },
-  {
-    value: 4,
-    suffix: ",220",
-    label: "Postings scored for trust",
-    note: "Every posting passes the trust engine before a candidate sees it.",
-    tone: "insight" as const,
-  },
-  {
-    value: 3396,
-    label: "Roles a candidate can hold",
-    note: "Of ~28k indexed roles, these state requirements a candidate in Kenya can meet.",
-    tone: "signal" as const,
-  },
-  {
-    value: 91,
-    label: "Active roles in Kenya today",
-    note: "The country the platform was built for, and the first one it serves.",
-    tone: "plain" as const,
-  },
-];
-
-const FALLBACK_STORIES: TestimonialContent[] = [
-  {
-    id: "sample-1",
-    name: "Amina O.",
-    role: "Junior data analyst, Nairobi",
-    quote:
-      "I used to apply to forty postings a week and hear back from three. The eligibility answer alone saved me a fortnight — half of what I was applying for wasn't for someone in Kenya at all.",
-    tags: ["eligibility"],
-  },
-  {
-    id: "sample-2",
-    name: "Brian K.",
-    role: "Engineering graduate, Nakuru",
-    quote:
-      "The scam shield caught a posting my cousin almost paid for. It was on a career page that looked perfect. I would not have caught it myself.",
-    tags: ["trust engine"],
-  },
-  {
-    id: "sample-3",
-    name: "Faith W.",
-    role: "Healthcare administrator, Mombasa",
-    quote:
-      "I do my applications on the bus into work. The app keeps everything offline and syncs when I get signal — I stopped losing notes to a dropped connection.",
-    tags: ["offline"],
-  },
-];
-
-/** The people the product is built for — the mobile careers reel. */
-const WHO_WE_SERVE: MediaSlide[] = [
-  {
-    id: "serve-builders",
-    image: "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/careers/technology-professional.webp",
-    alt: "A technology professional working at a computer",
-    eyebrow: "Builders and engineers",
-    title: "People whose skills outpace their CV",
-    body:
-      "Strong fits get buried on page two of a document nobody rewrote. The product pulls the relevant experience forward, per role.",
-  },
-  {
-    id: "serve-technical",
-    image: "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/careers/engineering-professional.webp",
-    alt: "An engineering professional reviewing technical drawings",
-    eyebrow: "Technical roles",
-    title: "Requirements described in specialist language",
-    body:
-      "Point-by-point comparison against your profile, and documents that speak the language of the job description.",
-  },
-  {
-    id: "serve-essential",
-    image: "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/careers/healthcare-professional.webp",
-    alt: "A healthcare professional standing in a hospital corridor",
-    eyebrow: "Essential work",
-    title: "Careers that keep people busy all day",
-    body:
-      "A job search that survives a shift without signal: applications and documents stay available offline and sync afterwards.",
-  },
-  {
-    id: "serve-changers",
-    image: "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/careers/lagos-career-story.webp",
-    alt: "A professional working on a laptop in a café",
-    eyebrow: "Career changers",
-    title: "The move from one field to another",
-    body:
-      "Which skills actually transfer, and a CV that frames the change as direction rather than restlessness.",
-  },
-  {
-    id: "serve-women",
-    image: "https://cdn1.angisoft.co.ke/mboqara/images/mboqara/careers/women-in-tech.webp",
-    alt: "A woman working in technology, photographed in a dark studio",
-    eyebrow: "Underrepresented in tech",
-    title: "Half the talent, a fraction of the referrals",
-    body:
-      "Networking is how most roles are filled, so the platform surfaces roles from boards rather than from who you already know.",
-  },
-];
-
-const MARQUEE_FACTS = [
-  "Built by AngiSoft Technologies in Nairobi",
-  "130 employer boards read daily",
-  "Every posting scored before it reaches you",
-  "Offline on Android",
-  "For job seekers, not recruiters",
-];
-
-export default function AboutPage({
-  initialHero = null,
-  initialStories = null,
-}: {
-  initialHero?: HeroContent | null;
-  initialStories?: TestimonialContent[] | null;
-}) {
-  const hero = useApi<HeroContent>("/content/about/hero", undefined, initialHero);
-  const stories = useApi<TestimonialContent[]>("/content/stories", undefined, initialStories);
-
-  const h = hero.data;
-  const t = stories.data?.length ? stories.data : FALLBACK_STORIES;
-
+export default function AboutPage() {
   return (
     <MarketingLayout>
-      {/* --- hero: the studio, with the motion film behind it ---------------- */}
-      <section className="mk-video-hero" aria-labelledby="about-title">
-        <div className="mk-video-hero__media" aria-hidden="true">
-          <BackdropVideo src="https://cdn1.angisoft.co.ke/mboqara/images/mboqara/motion-about.mp4" poster="https://cdn1.angisoft.co.ke/mboqara/images/mboqara/radar-poster.jpg" />
-          <span className="mk-video-hero__veil" />
-          <span className="mk-aurora" />
-        </div>
-        <div className="mk-video-hero__inner">
+      <>
+        <section className="mk-section pt-12 sm:pt-16 lg:pt-24" aria-labelledby="about-title">
           <div className="mk-container">
-            <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] items-center">
-              <div className="mk-stagger" style={{ display: "grid", gap: "20px", justifyItems: "start" }}>
-                <span className="mk-eyebrow mk-eyebrow--signal">
-                  <span className="mk-eyebrow__rule" aria-hidden="true" />
-                  About MboQara
-                </span>
-                <h1 id="about-title" className="mk-display">
-                  {h?.title ?? "A job search that tells you the truth"}
+            <div className="grid items-center gap-10 lg:grid-cols-[1fr_0.78fr] lg:gap-16">
+              <div className="max-w-[45rem]">
+                <p className="mk-eyebrow mk-eyebrow--signal">The story behind MboQara</p>
+                <h1 id="about-title" className="mk-display mt-5">
+                  I built the tool I needed when I was looking for work.
                 </h1>
-                <p className="mk-lede max-w-prose-wide">
-                  {h?.description ??
-                    "MboQara is built by AngiSoft Technologies in Nairobi, Kenya. It exists because the honest version of job hunting — knowing which roles are real, which ones you can hold, and which are traps — was the version nobody had built."}
+                <p className="mk-lede mt-6 max-w-prose-wide">
+                  MboQara began with a difficult job search after university, a
+                  spreadsheet, and a simple question: what if the steps of
+                  finding and managing work opportunities lived in one place?
                 </p>
-                <div className="flex flex-wrap gap-3 mt-1">
-                  <Link href="/signup" className="mk-btn mk-btn--signal mk-btn--lg mk-glow-line">
-                    Create my profile <ArrowRight className="mk-btn__icon" aria-hidden="true" />
-                  </Link>
-                  <Link href="/features" className="mk-btn mk-btn--ghost mk-btn--lg">
-                    See what it does
-                  </Link>
-                </div>
+                <a
+                  href="#my-story"
+                  className="mk-btn mk-btn--signal mk-btn--lg mt-7"
+                >
+                  Read my story <ArrowRight className="mk-btn__icon" aria-hidden="true" />
+                </a>
               </div>
-              <InView className="mk-reveal mk-reveal--right" delay={120}>
-                <Parallax speed={0.12}>
+
+              <figure className="m-0">
+                <div className="relative overflow-hidden rounded-[var(--mk-radius-lg)] border border-hairline bg-surface-soft">
                   <Image
-                    src="https://cdn1.angisoft.co.ke/mboqara/images/mboqara/nairobi-skyline.webp"
-                    alt="The Nairobi skyline seen from Uhuru Park"
-                    width={1200}
-                    height={800}
-                    className="rounded-[var(--mk-radius-lg)] border border-hairline"
-                    style={{ width: "100%", height: "auto" }}
+                    src={`${CDN}/silas-angisoft.jpeg`}
+                    alt="Silas, software developer at AngiSoft Technologies"
+                    width={853}
+                    height={1280}
+                    priority
+                    sizes="(max-width: 1024px) 100vw, 42vw"
+                    className="aspect-[4/5] w-full object-cover object-top"
                   />
-                </Parallax>
-              </InView>
+                </div>
+                <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-text-muted">
+                  <span>
+                    <strong className="text-text">Silas</strong> · Software developer,
+                    AngiSoft Technologies
+                  </span>
+                  <span>Nairobi, Kenya</span>
+                </figcaption>
+              </figure>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <Marquee items={MARQUEE_FACTS} />
+        <section id="my-story" className="mk-section" aria-labelledby="story-title">
+          <div className="mk-container">
+            <div className="grid gap-12 lg:grid-cols-[0.62fr_1.38fr] lg:gap-20">
+              <header className="max-w-sm">
+                <p className="mk-eyebrow mk-eyebrow--insight">From experience to an idea</p>
+                <h2 id="story-title" className="mk-display mk-display--sm mt-4">
+                  A job search should not depend on remembering every tab.
+                </h2>
+                <p className="mt-5 text-base leading-7 text-text-soft">
+                  This is the personal experience that set MboQara in motion.
+                </p>
+              </header>
 
-      {/* --- who builds it: full-bleed imagery, glass copy -------------------- */}
-      <section className="mk-feature-hero" aria-labelledby="team-heading">
-        <div className="mk-feature-hero__media" aria-hidden="true">
-          <Image src="https://cdn1.angisoft.co.ke/mboqara/images/mboqara/team-meeting.webp" alt="" fill sizes="100vw" priority />
-          <span className="mk-feature-hero__veil" />
-        </div>
-        <div className="mk-container" style={{ position: "relative" }}>
-          <div className="grid gap-10 lg:grid-cols-[0.95fr_1.05fr] items-center py-20 lg:py-28">
-            <InView className="mk-reveal mk-reveal--left">
-              <span className="mk-eyebrow mk-eyebrow--insight">Who builds it</span>
-              <h2 id="team-heading" className="mk-display mk-display--sm mt-3">
-                A small team that answers its own support mail
-              </h2>
-            </InView>
-            <InView className="mk-reveal mk-reveal--right" delay={140}>
-              <div className="mk-glass p-7 lg:p-9 grid gap-4">
-                <p className="m-0 text-[1rem] leading-[1.75] text-text-soft">
-                  AngiSoft Technologies is a Kenyan software studio. MboQara started as an internal tool for
-                  people who were tired of watching friends lose weeks to postings that were never real — and
-                  grew into the platform those friends now use.
+              <ol className="m-0 list-none border-l border-hairline p-0">
+                {chapters.map((chapter) => (
+                  <li key={chapter.number} className="relative pb-10 pl-7 last:pb-0 sm:pl-10">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-[1px] top-1 h-2.5 w-2.5 -translate-x-1/2 rounded-full bg-signal"
+                    />
+                    <p className="m-0 text-sm font-semibold text-signal">{chapter.number}</p>
+                    <h3 className="mt-2 text-xl font-bold tracking-tight text-text sm:text-2xl">
+                      {chapter.title}
+                    </h3>
+                    <div className="mt-4 max-w-prose-wide space-y-4 text-[1rem] leading-8 text-text-soft">
+                      {chapter.body}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </section>
+
+        <section className="mk-statement" aria-label="Why we are building MboQara">
+          <div className="mk-container">
+            <p className="mk-statement__text">
+              Opportunity should be easier to find, understand, and follow through on.
+            </p>
+          </div>
+        </section>
+
+        <section className="mk-section" aria-labelledby="mission-title">
+          <div className="mk-container">
+            <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
+              <div>
+                <p className="mk-eyebrow mk-eyebrow--signal">Built in Kenya, with Africa in mind</p>
+                <h2 id="mission-title" className="mk-display mk-display--sm mt-4">
+                  More visibility for African talent and opportunity.
+                </h2>
+              </div>
+              <div className="max-w-prose-wide space-y-5 text-base leading-8 text-text-soft">
+                <p>
+                  AngiSoft believes technology can make practical tools more
+                  accessible to people facing real barriers. MboQara is being
+                  built and tested in Kenya, with African job seekers at the
+                  centre of its priorities.
                 </p>
-                <p className="m-0 text-[0.96rem] leading-[1.75] text-text-soft">
-                  We are small on purpose. The person who reads the trust engine&apos;s queue in the morning is
-                  the person who ships the fix in the afternoon, and the contact page reaches all of us.
+                <p>
+                  That means working to surface opportunities across African
+                  countries and make remote-work location and eligibility clearer
+                  when employers state them. A “remote” label alone is not enough:
+                  people need to know whether a role is open to applicants where
+                  they live. Coverage is a work in progress, and we intend to keep
+                  expanding it responsibly.
                 </p>
-                <p className="m-0 text-[0.7rem] tracking-[0.06em] text-text-muted">
-                  Photograph: lejoe, CC BY 2.0
+                <p>
+                  Our hope is that MboQara helps people spend less time losing
+                  track of applications and more time pursuing roles that are
+                  genuinely open to them.
                 </p>
               </div>
-            </InView>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* --- the story, as a sticky chapter ---------------------------------- */}
-      <section className="mk-section" aria-labelledby="story-heading">
-        <div className="mk-container">
-          <div className="mk-chapter">
-            <aside className="mk-chapter__marker">
-              <span className="mk-eyebrow mk-eyebrow--signal">How it came to be</span>
-              <h2 id="story-heading" className="mt-3 mb-0 text-[1.5rem] font-extrabold leading-[1.2] tracking-[-0.02em] text-text">
-                Four decisions, in the order they were made
-              </h2>
-              <p className="mt-3 mb-0 text-[0.92rem] leading-[1.7] text-text-soft">
-                A product is the sum of the arguments it settled. These are MboQara&apos;s.
-              </p>
-            </aside>
-            <InView className="mk-reveal">
-              <Timeline items={STORY} label="The decisions behind MboQara" />
-            </InView>
-          </div>
-        </div>
-      </section>
-
-      {/* --- the statement ----------------------------------------------------- */}
-      <section className="mk-statement" aria-label="The belief">
-        <div className="mk-container">
-          <InView className="mk-reveal">
-            <p className="mk-statement__text">
-              Every judgement{" "}
-              <span className="mk-gradient-text">shows its reasons.</span> A number you cannot argue with is
-              not a decision.
-            </p>
-          </InView>
-        </div>
-      </section>
-
-      {/* --- the figures -------------------------------------------------------- */}
-      <section className="mk-section pt-0" aria-label="Platform figures">
-        <div className="mk-container">
-          <InView className="mk-reveal">
-            <StatBand2 stats={ABOUT_STATS} />
-          </InView>
-        </div>
-      </section>
-
-      {/* --- the people, as a reel --------------------------------------------- */}
-      <section className="mk-section" aria-labelledby="people-heading">
-        <div className="mk-container">
-          <SectionHeading
-            eyebrow="Who the work is for"
-            eyebrowTone="signal"
-            title={<span id="people-heading">Every feature answers to one of these people</span>}
-            lede="If a change does not help one of them, it does not ship. That is the whole of the product strategy."
-          />
-          <InView className="mk-reveal mk-reveal--scale">
-            <MediaSlider slides={WHO_WE_SERVE} label="The people MboQara is built for" interval={7000} />
-          </InView>
-        </div>
-      </section>
-
-      {/* --- in their words, as a rail of quotes -------------------------------- */}
-      <section className="mk-section" aria-labelledby="stories-heading">
-        <div className="mk-container">
-          <SectionHeading
-            eyebrow="In their words"
-            eyebrowTone="verified"
-            title={<span id="stories-heading">What changed for people using it</span>}
-            lede="From the people MboQara was built for. Names shortened — the words are theirs."
-          />
-          <div className="mk-rail">
-            {t.slice(0, 3).map((story, i) => (
-              <InView key={story.id} delay={i * 90}>
-                <Quote text={story.quote} name={story.name} role={story.role} />
-              </InView>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* --- the caption band ---------------------------------------------------- */}
-      <section className="mk-caption-band" aria-label="Where we are">
-        <div className="mk-caption-band__media">
-          <Image src="https://cdn1.angisoft.co.ke/mboqara/images/mboqara/mobile-worker.webp" alt="A professional working from a phone" fill sizes="100vw" />
-          <span className="mk-caption-band__veil" />
-        </div>
-        <div className="mk-caption-band__text">
+        <section className="mk-section pt-0" aria-labelledby="angisoft-title">
           <div className="mk-container">
-            <InView className="mk-reveal">
-              <p className="m-0 max-w-[30ch] text-[clamp(1.2rem,2.4vw,1.8rem)] font-extrabold leading-[1.2] tracking-[-0.02em] text-text">
-                A job search in Nairobi has to survive the power going out. So does this one.
-              </p>
-            </InView>
+            <div className="grid overflow-hidden rounded-[var(--mk-radius-lg)] border border-hairline bg-surface-soft lg:grid-cols-[1fr_1.1fr]">
+              <div className="flex min-h-64 items-center justify-center bg-[#020a1d] p-8 sm:p-12">
+                <Image
+                  src={`${CDN}/angisoft-dark-background.png`}
+                  alt="AngiSoft Technologies — Innovate, Build, Empower"
+                  width={1983}
+                  height={793}
+                  sizes="(max-width: 1024px) 90vw, 40vw"
+                  className="h-auto w-full max-w-md"
+                />
+              </div>
+              <div className="flex flex-col items-start justify-center p-7 sm:p-10 lg:p-14">
+                <p className="mk-eyebrow mk-eyebrow--insight">The team behind the product</p>
+                <h2 id="angisoft-title" className="mk-display mk-display--sm mt-4">
+                  Need a website, mobile app, or software system?
+                </h2>
+                <p className="mt-5 max-w-prose-wide text-base leading-8 text-text-soft">
+                  AngiSoft Technologies also works with organisations and founders
+                  to design and build websites, mobile applications, and custom
+                  software systems. If you have a product idea or a process that
+                  needs a better digital tool, let’s talk about what you need.
+                </p>
+                <Link href="/contact" className="mk-btn mk-btn--ghost mk-btn--lg mt-7">
+                  Discuss a project <ArrowUpRight className="mk-btn__icon" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="mk-section" aria-labelledby="about-faq-heading">
-        <div className="mk-container">
-          <SectionHeading eyebrow="Questions" title={<span id="about-faq-heading">About us, plainly</span>} />
-          <div className="max-w-prose-wide">
-            <Faq
-              label="Questions about MboQara and AngiSoft"
-              items={[
-                {
-                  q: "Who owns MboQara?",
-                  a: "AngiSoft Technologies, a software studio registered in Nairobi, Kenya. The platform is independent — it is not owned by a job board, a recruiter, or an advertising network.",
-                },
-                {
-                  q: "Where does the job data come from?",
-                  a: "Directly from employer career pages and job boards — over 130 of them. MboQara does not resell another aggregator's feed, and every listing links back to where it was posted so you can verify it yourself.",
-                },
-                {
-                  q: "How does MboQara make money?",
-                  a: "Today it doesn't — it is free during development. The pricing page states what will carry a price later, and selling candidate data is not on that list.",
-                },
-                {
-                  q: "Do you have offices I can visit?",
-                  a: "We work from Nairobi. Write through the contact page first and we will arrange it — a cold visit to a co-working space is nobody's idea of a good meeting.",
-                },
-                {
-                  q: "Can I help test it?",
-                  a: "Yes. Create a profile, break something, and tell us through the contact page or the support page inside the app. Testers shape the roadmap more than we do.",
-                },
-              ]}
-            />
+        <section className="mk-section pt-0" aria-label="Get started with MboQara">
+          <div className="mk-container">
+            <div className="flex flex-col items-start justify-between gap-6 border-t border-hairline pt-8 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="m-0 text-2xl font-bold tracking-tight text-text">
+                  Start bringing your search together.
+                </h2>
+                <p className="mb-0 mt-2 max-w-prose-wide text-text-soft">
+                  Build your profile and keep your opportunities and applications organised.
+                </p>
+              </div>
+              <Link href="/signup" className="mk-btn mk-btn--signal mk-btn--lg shrink-0">
+                Create your profile <ArrowRight className="mk-btn__icon" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
-
-      <CtaBand
-        title="Hold your next search to the same standard"
-        text="Create a profile, and see for yourself whether the roles it shows you are the ones worth your afternoon."
-        primary={
-          <Link href="/signup" className="mk-btn mk-btn--signal mk-btn--lg">
-            Create my profile <ArrowRight className="mk-btn__icon" aria-hidden="true" />
-          </Link>
-        }
-        secondary={
-          <Link href="/contact" className="mk-btn mk-btn--ghost mk-btn--lg">
-            <MapPin className="mk-btn__icon" aria-hidden="true" /> Talk to the team
-          </Link>
-        }
-      />
+        </section>
+      </>
     </MarketingLayout>
-  );
-}
-
-/** The stats, set as figures rather than boxed tiles. */
-function StatBand2({ stats }: { stats: typeof ABOUT_STATS }) {
-  return (
-    <div className="grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
-      {stats.map((stat, i) => (
-        <InView key={stat.label} delay={i * 90}>
-          <div className="grid gap-3 content-start">
-            <span
-              className={`mk-big-number ${
-                stat.tone === "verified"
-                  ? "mk-big-number--verified"
-                  : stat.tone === "signal"
-                    ? "mk-big-number--signal"
-                    : stat.tone === "insight"
-                      ? "mk-big-number--insight"
-                      : ""
-              }`}
-            >
-              {stat.value.toLocaleString()}
-              {stat.suffix ?? ""}
-            </span>
-            <span className="mk-draw-line h-px bg-[var(--mk-border-strong)]" aria-hidden="true" />
-            <span className="text-[0.92rem] font-bold text-text">{stat.label}</span>
-            <span className="text-[0.82rem] leading-[1.6] text-text-muted">{stat.note}</span>
-          </div>
-        </InView>
-      ))}
-    </div>
   );
 }

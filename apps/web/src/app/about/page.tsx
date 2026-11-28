@@ -1,9 +1,5 @@
-import ClientPage, {
-  type HeroContent,
-  type TestimonialContent,
-} from "./client-page";
+import ClientPage from "./client-page";
 import { metadata } from "./page-metadata";
-import { fetchPublicContent } from "@/lib/server-content";
 import {
   JsonLd,
   breadcrumbSchema,
@@ -12,22 +8,16 @@ import {
 } from "@/components/seo/json-ld";
 
 export { metadata };
-export const revalidate = 300;
 
-export default async function Page() {
-  const [hero, stories] = await Promise.all([
-    fetchPublicContent<HeroContent>("/content/about/hero"),
-    fetchPublicContent<TestimonialContent[]>("/content/stories"),
-  ]);
-
+export default function Page() {
   return (
     <>
       <JsonLd
         data={[
           webPageSchema({
-            name: "About MboQara — a career platform built around job seekers",
+            name: "The story behind MboQara",
             description:
-              "MboQara is built by AngiSoft Technologies in Nairobi, Kenya. Discover jobs worldwide, understand your fit, prepare role-focused CVs and cover letters, and keep every application in one workspace.",
+              "After losing track of job applications following graduation from Kabarak University, Silas built an Excel tracker that inspired MboQara at AngiSoft Technologies in Kenya.",
             path: "/about",
             type: "AboutPage",
           }),
@@ -38,7 +28,7 @@ export default async function Page() {
           ]),
         ]}
       />
-      <ClientPage initialHero={hero} initialStories={stories} />
+      <ClientPage />
     </>
   );
 }

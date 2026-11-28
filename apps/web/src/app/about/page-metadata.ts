@@ -1,9 +1,9 @@
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
-  title: "About MboQara — a career platform built around job seekers",
+  title: "The story behind MboQara — built from a job seeker's experience",
   description:
-    "MboQara is built by AngiSoft Technologies in Nairobi, Kenya. Discover roles worldwide, understand your fit, prepare role-focused documents and keep every application in one workspace.",
+    "After losing track of job applications following graduation from Kabarak University, Silas built an Excel tracker that inspired MboQara. Learn how the idea grew at AngiSoft Technologies in Kenya.",
   path: "/about",
   keywords: [
     "about MboQara",
