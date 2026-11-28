@@ -189,7 +189,6 @@
 
 .mk-nav__actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .mk-nav__auth { display: flex; align-items: center; gap: 12px; }
-.mk-nav__browse { display: none; }
 .mk-nav__mobile-toggle { display: none; padding: 8px; border-radius: var(--mk-radius-md); color: var(--mk-text-soft); background: transparent; border: 1px solid transparent; cursor: pointer; }
 .mk-nav__mobile-toggle:hover { color: var(--mk-text); background: var(--mk-surface); }
 .mk-nav__mobile-icon { width: 22px; height: 22px; }
@@ -292,12 +291,7 @@
 @media (max-width: 1180px) {
   .mk-nav__primary { display: none; }
   .mk-nav__auth { display: none; }
-  .mk-nav__browse { display: inline-flex; }
   .mk-nav__mobile-toggle { display: flex; }
-}
-
-@media (max-width: 420px) {
-  .mk-nav__browse { padding: 9px 14px; font-size: 0.82rem; }
 }
 
 /* ---------- Footer ---------- */

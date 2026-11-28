@@ -1727,26 +1727,58 @@ export async function discoverFromDomain(domain: string): Promise<string[]> {
   return (await discoverFromDomainDetailed(domain)).links;
 }
 
-export async function discoverFromSitemap(domain: string): Promise<string[]> {
+export interface SitemapFetchRecord {
+  url: string;
+  status: number;
+  lastmod: string | null;
+  urlsDiscovered: number;
+}
+
+export async function discoverFromSitemap(domain: string): Promise<{
+  links: string[];
+  sitemaps: SitemapFetchRecord[];
+}> {
   const base = domain.startsWith("http") ? domain : `https://${domain}`;
   const sitemapCandidates = [`${base}/sitemap.xml`, `${base}/sitemap_index.xml`];
   const found = new Set<string>();
+  const sitemaps = new Map<string, SitemapFetchRecord>();
 
   for (const sitemap of sitemapCandidates) {
     try {
       const page = await scrapeUrl(sitemap, { onlyMainContent: false });
       const urls = [...page.html.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((match) => match[1]!);
+      sitemaps.set(sitemap, {
+        url: sitemap,
+        status: page.status,
+        lastmod: [...page.html.matchAll(/<lastmod>([^<]+)<\/lastmod>/gi)]
+          .map((match) => match[1]!)
+          .sort()
+          .at(-1) ?? null,
+        urlsDiscovered: urls.length,
+      });
       for (const url of urls) {
         if (JOB_URL_PATTERN.test(url) || /\/jobs?\//i.test(url)) {
           found.add(url);
         }
-        if (found.size >= 40) return [...found];
+        if (found.size >= 40) {
+          return { links: [...found], sitemaps: [...sitemaps.values()] };
+        }
       }
       // Follow one level of sitemap indexes.
       for (const url of urls.filter((value) => value.endsWith(".xml")).slice(0, 3)) {
         try {
           const child = await scrapeUrl(url, { onlyMainContent: false });
-          for (const loc of child.html.matchAll(/<loc>([^<]+)<\/loc>/gi)) {
+          const childLocs = [...child.html.matchAll(/<loc>([^<]+)<\/loc>/gi)];
+          sitemaps.set(url, {
+            url,
+            status: child.status,
+            lastmod: [...child.html.matchAll(/<lastmod>([^<]+)<\/lastmod>/gi)]
+              .map((match) => match[1]!)
+              .sort()
+              .at(-1) ?? null,
+            urlsDiscovered: childLocs.length,
+          });
+          for (const loc of childLocs) {
             if (JOB_URL_PATTERN.test(loc[1]!) || /\/jobs?\//i.test(loc[1]!)) {
               found.add(loc[1]!);
             }
@@ -1760,7 +1792,7 @@ export async function discoverFromSitemap(domain: string): Promise<string[]> {
     }
   }
 
-  return [...found].slice(0, 40);
+  return { links: [...found].slice(0, 40), sitemaps: [...sitemaps.values()] };
 }
 
 // ---------------------------------------------------------------------------

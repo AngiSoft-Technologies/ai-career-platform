@@ -5,27 +5,16 @@ import { useState, useEffect } from "react";
 import {
   Menu,
   X,
-  Briefcase,
   Compass,
-  Sparkles,
-  Globe,
-  HelpCircle,
-  Info,
   BookOpen,
-  Banknote,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { CDN_URL } from "@/lib/cdn";
 
 const NAV_LINKS = [
-  { href: "/opportunities", label: "Opportunities", icon: Compass },
-  { href: "/features", label: "Features", icon: Sparkles },
-  { href: "/guides", label: "Guides", icon: BookOpen },
-  { href: "/pricing", label: "Pricing", icon: Banknote },
-  { href: "/about", label: "About", icon: Info },
-  { href: "/contact", label: "Contact", icon: Globe },
-  { href: "/faq", label: "FAQ", icon: HelpCircle },
+  { href: "/opportunities", label: "Browse jobs", icon: Compass },
+  { href: "/guides", label: "Career guides", icon: BookOpen },
 ];
 
 function linkIsActive(pathname: string, href: string): boolean {
@@ -60,7 +49,7 @@ export function MarketingNav() {
             <img src={`${CDN_URL}/brand/logo-wordmark-light.png`} alt="" width={128} height={36} loading="eager" />
           </Link>
 
-          <nav className="mk-nav__primary" aria-label="Main navigation">
+          <nav className="mk-nav__primary" aria-label="Primary">
             <ul className="mk-nav__list">
               {NAV_LINKS.map((item) => (
                 <li key={item.href} className="mk-nav__item">
@@ -83,16 +72,9 @@ export function MarketingNav() {
                 Sign in
               </Link>
               <Link href="/signup" className="mk-btn mk-btn--primary">
-                Start free
+                Create account
               </Link>
             </div>
-
-            {/* On phones the first visible action is the public catalogue,
-                not an account wall. Account links stay reachable in the
-                menu, but discovery wins the first screen. */}
-            <Link href="/opportunities" className="mk-btn mk-btn--signal mk-nav__browse">
-              Browse roles
-            </Link>
 
             <button
               className="mk-nav__mobile-toggle"
@@ -129,7 +111,7 @@ export function MarketingNav() {
                 Sign in
               </Link>
               <Link href="/signup" className="mk-btn mk-btn--primary mk-btn--full" onClick={() => setMobileOpen(false)}>
-                Start free
+                Create account
               </Link>
             </div>
           </nav>

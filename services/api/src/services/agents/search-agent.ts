@@ -61,13 +61,16 @@ export function normaliseConfiguredQuery(query: string): string {
 }
 
 export class SearchEngineAgent extends BaseDiscoveryAgent {
-  readonly key = "search_engine_agent";
-  readonly name = "Search Engine Discovery Agent";
-  readonly kind = "search_engine";
-  readonly scheduleIntervalMinutes = 60;
+  readonly key: string = "search_engine_agent";
+  readonly name: string = "Search Engine Discovery Agent";
+  readonly kind: string = "search_engine";
+  readonly scheduleIntervalMinutes: number = 60;
 
   async run(ctx: AgentContext): Promise<AgentRunResult> {
-    const maxResultsPerQuery = Number(ctx.config.max_results_per_query ?? 8);
+    const focusedSearch = ctx.config.focused_queries === true;
+    const maxResultsPerQuery = Number(
+      ctx.config.max_results_per_query ?? (focusedSearch ? 4 : 8),
+    );
     const country = String(ctx.config.country ?? "ke");
     // Freshness is off unless it is asked for. A job posting is not
     // news: it stays open for weeks and often for months, and a date
@@ -102,8 +105,8 @@ export class SearchEngineAgent extends BaseDiscoveryAgent {
     // minutes even when engines rate-limit us; the next cycle builds
     // different queries, so coverage keeps expanding.
     const maxQueries = Number(ctx.config.max_queries_per_run ?? 12);
-    const concurrency = Number(ctx.config.concurrency ?? 4);
-    const budgetMs = Number(ctx.config.budget_ms ?? 150_000);
+    const concurrency = Number(ctx.config.concurrency ?? (focusedSearch ? 2 : 4));
+    const budgetMs = Number(ctx.config.budget_ms ?? (focusedSearch ? 90_000 : 150_000));
 
     // The pinned queries are a fixed list, and the generated ones rotate
     // with the taxonomy and the learned sources. If the pinned list is
@@ -191,9 +194,13 @@ export class SearchEngineAgent extends BaseDiscoveryAgent {
       ),
     ];
 
-    const queries = [
-      ...new Set([...pinned, ...boards, ...employers, ...generated]),
-    ].slice(0, Math.max(1, maxQueries));
+    const queries =
+      focusedSearch
+        ? [...new Set(configured)].slice(0, Math.max(1, maxQueries))
+        : [...new Set([...pinned, ...boards, ...employers, ...generated])].slice(
+            0,
+            Math.max(1, maxQueries),
+          );
 
     const started = Date.now();
     const deadline = started + budgetMs;
@@ -217,7 +224,9 @@ export class SearchEngineAgent extends BaseDiscoveryAgent {
     // that does not find more jobs — it only makes the queue longer, and
     // the URLs behind the backlog are read later and are staler when they
     // are read.
-    const maxQueuePerRun = Number(ctx.config.max_queue_per_run ?? 60);
+    const maxQueuePerRun = Number(
+      ctx.config.max_queue_per_run ?? (focusedSearch ? 12 : 60),
+    );
 
     // The room left in the queue of pages waiting to be read.
     const maxQueueDepth = Number(

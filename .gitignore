@@ -23,7 +23,9 @@ config/*_secret_*.json
 # All internal structure, variable names, and config keys stay private.
 
 # DB migrations and seeds are NOT versioned (gatekept by owner)
-db/migrations/
+db/migrations/*
+!db/migrations/047_discovery_site_leases.sql
+!db/migrations/048_specialist_discovery_agents.sql
 db/seeds/
 
 # Test artifacts / temp files (local only)

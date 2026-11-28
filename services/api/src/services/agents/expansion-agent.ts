@@ -13,9 +13,10 @@ import { computeFingerprint, computeSimhash } from "../engine/extract.js";
 import { hostOf, jobUrlRefusal } from "../engine/job-url.js";
 import { DEFAULT_MAX_QUEUE_DEPTH, queueRoom } from "../engine/queue.js";
 import { pooled } from "../engine/index.js";
-import { hostIsQuiet, noteLoudHost, noteQuietHost } from "../engine/quota.js";
+import { noteLoudHost, noteQuietHost } from "../engine/quota.js";
 import { capturePage, embeddedJobsToRaw } from "../engine/screen.js";
 import type { RawJob } from "../engine/sources.js";
+import { claimCareerSites, finishCareerSite, recordSitemaps } from "./site-index.js";
 
 const ATS_KIND_SET: Record<AtsKind, true> = {
   greenhouse: true,
@@ -29,21 +30,6 @@ const ATS_KIND_SET: Record<AtsKind, true> = {
   taleo: true,
   breezy: true,
 };
-
-/**
- * How long a source that yielded nothing waits before it is read again.
- *
- * An employer's careers page that renders its roles in the browser holds
- * nothing today and holds thirty roles tomorrow — and a page that was
- * read through a bad network holds nothing at all, which is not the
- * employer's fault.
- *
- * So a source that yielded nothing is read again after half an hour,
- * unless the host has had nothing to say three times running: then it
- * rests for an hour and is tried again after that. The count decays
- * with its own expiry, so a host that recovers is read again.
- */
-const EMPTY_SOURCE_RETRY_MS = 30 * 60 * 1000;
 
 /**
  * Expansion Agent.
@@ -104,8 +90,9 @@ export class ExpansionAgent extends BaseDiscoveryAgent {
 
     // Careers/sitemap discovery for the employers we know but have
     // never expanded.
-    const targets = await this.findUnexpandedTargets(maxDomains);
-    for (const target of targets) {
+    const targets = await claimCareerSites(maxDomains);
+    for (const site of targets) {
+      const target = site.url;
       if (Date.now() > targetDeadline) {
         stoppedOnBudget = true;
         break;
@@ -154,8 +141,9 @@ export class ExpansionAgent extends BaseDiscoveryAgent {
           }
         }
 
-        const sitemapLinks = await discoverFromSitemap(hostOf(target));
-        const links = new Set<string>([...pageLinks, ...sitemapLinks]);
+        const sitemap = await discoverFromSitemap(hostOf(target));
+        const links = new Set<string>([...pageLinks, ...sitemap.links]);
+        await recordSitemaps(site.domain, sitemap.sitemaps);
         discovered += links.size + pageJobs.length;
 
         // Structured jobs found on the careers page go straight in.
@@ -246,8 +234,11 @@ export class ExpansionAgent extends BaseDiscoveryAgent {
             WHERE url = $1`,
           [target, pageLinks.length + ats.length + pageJobs.length > 0],
         );
+        await finishCareerSite(site, { jobsFound: links.size + pageJobs.length });
       } catch (error) {
-        errors.push(`${target}: ${error instanceof Error ? error.message : String(error)}`);
+        const message = error instanceof Error ? error.message : String(error);
+        errors.push(`${target}: ${message}`);
+        await finishCareerSite(site, { jobsFound: 0, error: message }).catch(() => undefined);
       }
     }
 
@@ -441,87 +432,6 @@ export class ExpansionAgent extends BaseDiscoveryAgent {
    * cycle refreshes the board it led to instead of looking for it
    * again.
    */
-  private async findUnexpandedTargets(limit: number): Promise<string[]> {
-    const registered = await query<{ url: string }>(
-      `SELECT url FROM job_sources
-        WHERE type = 'company_web'
-          AND url IS NOT NULL AND url <> ''
-        ORDER BY last_checked_at NULLS FIRST, created_at ASC
-        LIMIT 500`,
-    );
-
-    const discovered = await query<{ domain: string }>(
-      `SELECT DISTINCT regexp_replace(source_url, '^https?://([^/]+).*$', '\\1') AS domain
-         FROM discovery_candidates
-        WHERE source_url IS NOT NULL
-          AND source_url !~* '(greenhouse|lever|ashbyhq|workable|smartrecruiters|recruitee|myworkdayjobs|oraclecloud)\\.'
-        LIMIT 500`,
-    );
-
-    const known = await query<{
-      domain: string;
-      source_type: string;
-      jobs_found: number;
-      last_seen: Date;
-    }>(
-      `SELECT domain, source_type, jobs_found, last_seen
-         FROM discovery_known_sources
-        WHERE source_type IN ('ats', 'careers_page')`,
-    );
-
-    const knownHosts = new Set<string>();
-    const emptyHosts = new Map<string, Date>();
-    const atsHosts = new Set<string>();
-    for (const row of known.rows) {
-      if (row.source_type === "ats") {
-        atsHosts.add(row.domain);
-        continue;
-      }
-      knownHosts.add(row.domain);
-      if (row.jobs_found <= 0) emptyHosts.set(row.domain, row.last_seen);
-    }
-
-    const targets: string[] = [];
-    const seenHosts = new Set<string>();
-
-    for (const row of registered.rows) {
-      const host = hostOf(row.url);
-      if (!host || seenHosts.has(host)) continue;
-
-      // A source that has already led to a board is read through that
-      // board, every cycle.
-      if (atsHosts.has(host)) continue;
-
-      // A source that was expanded and found nothing is tried again
-      // later, not every cycle: an employer's careers page can render
-      // its roles tomorrow. The host's own count of the times it had
-      // nothing says whether it is worth asking again yet.
-      const emptySince = emptyHosts.get(host);
-      if (emptySince) {
-        const ageMs = Date.now() - new Date(emptySince).getTime();
-        if (ageMs < EMPTY_SOURCE_RETRY_MS) continue;
-        if (await hostIsQuiet(host)) continue;
-      } else if (knownHosts.has(host)) {
-        continue;
-      }
-
-      targets.push(row.url);
-      seenHosts.add(host);
-      if (targets.length >= limit) return targets;
-    }
-
-    for (const row of discovered.rows) {
-      const host = row.domain;
-      if (!host || knownHosts.has(host) || atsHosts.has(host)) continue;
-      if (seenHosts.has(host)) continue;
-      targets.push(host);
-      seenHosts.add(host);
-      if (targets.length >= limit) break;
-    }
-
-    return targets;
-  }
-
   private async storeJobs(
     jobs: RawJob[],
     agentId: string,

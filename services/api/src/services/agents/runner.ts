@@ -9,6 +9,8 @@ import { LearningAgent } from "./learning-agent.js";
 import { DirectSourcesAgent } from "./sources-agent.js";
 import { ExpansionAgent } from "./expansion-agent.js";
 import { KenyaPlatformAgent } from "./kenya-agent.js";
+import { SPECIALIST_SEARCH_AGENT_CLASSES } from "./specialist-search-agents.js";
+import { pooled } from "../engine/index.js";
 
 /**
  * Agent registry — all agents registered here.
@@ -26,9 +28,10 @@ import { KenyaPlatformAgent } from "./kenya-agent.js";
  *     has not been promoted cannot be stored at all, so the matching
  *     agent runs after promotion, not before it.
  */
-const DISCOVERY_AGENT_CLASSES: { new (): BaseDiscoveryAgent }[] = [
+export const DISCOVERY_AGENT_CLASSES: { new (): BaseDiscoveryAgent }[] = [
   DirectSourcesAgent,
   SearchEngineAgent,
+  ...SPECIALIST_SEARCH_AGENT_CLASSES,
   BrowseAgent,
   ExpansionAgent,
   KenyaPlatformAgent,
@@ -90,15 +93,13 @@ export async function runDiscoveryAgents(): Promise<{
     };
   }
 
-  const now = new Date();
-
   let totalFetched = 0;
   let totalInserted = 0;
   let totalUpdated = 0;
   let totalFailed = 0;
   let anyError = false;
 
-  for (const agent of agents) {
+  const runOne = async (agent: BaseDiscoveryAgent): Promise<void> => {
     // Check if agent is due to run. `agentId` must be the row UUID: the
     // discovery tables use uuid foreign keys, not the agent's text key.
     const result = await query<{
@@ -111,9 +112,14 @@ export async function runDiscoveryAgents(): Promise<{
     );
 
     const row = result.rows[0];
-    if (!row) continue;
-    if (row.status !== "active") continue;
-    if (row.next_run_at && row.next_run_at > now) continue;
+    if (!row) {
+      logger.error({ agent: agent.key }, "Registered discovery agent has no database row");
+      anyError = true;
+      totalFailed += 1;
+      return;
+    }
+    if (row.status !== "active") return;
+    if (row.next_run_at && row.next_run_at > new Date()) return;
 
     let runResult: AgentRunResult;
     try {
@@ -155,7 +161,21 @@ export async function runDiscoveryAgents(): Promise<{
       },
       "Discovery agent run completed",
     );
-  }
+  };
+
+  // Keep the ingestion stages ordered, while focused search specialists run
+  // concurrently with a small cap. All of them feed the same browse queue.
+  const beforeSpecialists = agents.filter((agent) =>
+    ["direct_sources_agent", "search_engine_agent"].includes(agent.key),
+  );
+  const specialists = agents.filter((agent) => agent.kind === "specialist_search");
+  const afterSpecialists = agents.filter(
+    (agent) =>
+      !beforeSpecialists.includes(agent) && !specialists.includes(agent),
+  );
+  for (const agent of beforeSpecialists) await runOne(agent);
+  await pooled(specialists, 2, runOne);
+  for (const agent of afterSpecialists) await runOne(agent);
 
   return {
     status: anyError ? "partial" : "success",

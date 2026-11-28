@@ -97,6 +97,8 @@ import {
   sameCompany,
 } from "../services/api/src/services/engine/company.js";
 import { extractJobDeterministic } from "../services/api/src/services/engine/extract.js";
+import { SPECIALIST_SEARCH_AGENT_CLASSES } from "../services/api/src/services/agents/specialist-search-agents.js";
+import { DISCOVERY_AGENT_CLASSES } from "../services/api/src/services/agents/runner.js";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -148,6 +150,45 @@ check("bucket is a pure function of the key", deterministicPercentage(cohort) ==
 check("ramp only adds cohorts (5% ⊆ 30%)", !at5 || at30, `at5=${at5} at30=${at30}`);
 check("0% excludes everyone", !sampled(cohort, 0));
 check("100% includes everyone", sampled(cohort, 100));
+
+console.log("\n[1b] focused discovery workforce");
+const specialistAgents = SPECIALIST_SEARCH_AGENT_CLASSES.map((Agent) => new Agent());
+check("fourteen focused search agents are registered", specialistAgents.length === 14);
+const allDiscoveryAgents = DISCOVERY_AGENT_CLASSES.map((Agent) => new Agent());
+check("twenty discovery agents are registered", allDiscoveryAgents.length === 20);
+check(
+  "all discovery agent keys are unique",
+  new Set(allDiscoveryAgents.map((agent) => agent.key)).size === 20,
+);
+check(
+  "focused search agent keys are unique",
+  new Set(specialistAgents.map((agent) => agent.key)).size === 14,
+);
+check(
+  "focused search agents run at the shared discovery cadence",
+  specialistAgents.every((agent) => agent.scheduleIntervalMinutes === 30),
+);
+const specialistMigration = readFileSync(
+  new URL("../db/migrations/048_specialist_discovery_agents.sql", import.meta.url),
+  "utf8",
+);
+check(
+  "database migration seeds every specialized worker",
+  specialistAgents.every((agent) => specialistMigration.includes(`'${agent.key}'`)),
+);
+const siteIndexSource = readFileSync(
+  new URL("../services/api/src/services/agents/site-index.ts", import.meta.url),
+  "utf8",
+);
+const siteLeaseMigration = readFileSync(
+  new URL("../db/migrations/047_discovery_site_leases.sql", import.meta.url),
+  "utf8",
+);
+check("career-site claims coordinate through a host lease", siteIndexSource.includes("discovery_domain_leases"));
+check("career-site claims use conflict-safe lease acquisition", siteIndexSource.includes("ON CONFLICT (domain) DO UPDATE"));
+check("lease migration enforces one lease per domain", siteLeaseMigration.includes("domain text PRIMARY KEY"));
+check("career-site outcomes update crawl schedule and health", siteIndexSource.includes("consecutive_failures") && siteIndexSource.includes("demand_score"));
+check("sitemap discoveries are persisted to the site index", siteIndexSource.includes("discovery_sitemaps") && siteIndexSource.includes("sitemap_url"));
 
 console.log("\n[2] operator planning + local enforcement");
 const plan = planOperatorQuery("site:linkedin.com inurl:/jobs/ senior engineer");

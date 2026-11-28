@@ -88,7 +88,7 @@ const SIDEBAR_COLLAPSED_KEY = "mboqara.sidebar.collapsed";
 const ROLE_NAV: Record<RoleKey, NavItem[]> = {
   job_seeker: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["job_seeker"], group: "Overview" },
-    { href: "/workspace/opportunities", label: "Opportunities", icon: Compass, roles: ["job_seeker"], group: "Overview" },
+    { href: "/workspace/opportunities", label: "Browse jobs", icon: Compass, roles: ["job_seeker"], group: "Overview" },
     { href: "/saved", label: "Saved roles", icon: Bookmark, roles: ["job_seeker"], group: "Overview" },
     { href: "/matches", label: "Matches", icon: Sparkles, roles: ["job_seeker"], group: "Overview" },
     { href: "/applications", label: "Applications", icon: Briefcase, roles: ["job_seeker"], group: "Work" },
