@@ -994,19 +994,20 @@ export async function runPreparation(
 
     await updatePreparationPhase(preparationId, version, "analysing");
 
-    const [analysis, tailored, employerIntelligence] = await Promise.all([
-      analyseApplicationPage({
-        applyUrl: opportunity.applyUrl,
-        applicationMethod: opportunity.applicationMethod,
-        profile,
-      }),
-      generateTailoredDocuments({
-        profile,
-        opportunity,
-        sources,
-      }),
-      researchEmployer(opportunity),
-    ]);
+    // NVIDIA's free tier throttles concurrent requests, so the AI-heavy
+    // phases run one at a time. Employer research is pure network parsing
+    // and stays independent of the provider quota.
+    const employerIntelligence = await researchEmployer(opportunity);
+    const analysis = await analyseApplicationPage({
+      applyUrl: opportunity.applyUrl,
+      applicationMethod: opportunity.applicationMethod,
+      profile,
+    });
+    const tailored = await generateTailoredDocuments({
+      profile,
+      opportunity,
+      sources,
+    });
 
     await updatePreparationPhase(preparationId, version, "writing_answers");
     const answers = await draftApplicationAnswers({

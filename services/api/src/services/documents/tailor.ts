@@ -124,10 +124,18 @@ export async function generateTailoredDocuments(input: {
         content: buildDefaultCoverLetter(profile, opportunity),
       };
 
-  const [cvResult, coverLetterResult] = await Promise.all([
-    runDocumentTailoringAgent({ source: cvSource, profile, opportunity }),
-    runDocumentTailoringAgent({ source: coverLetterSource, profile, opportunity }),
-  ]);
+  // Each document tailoring agent calls the AI provider. Run them in series
+  // so a free-tier provider never sees a burst it answers with HTTP 429.
+  const cvResult = await runDocumentTailoringAgent({
+    source: cvSource,
+    profile,
+    opportunity,
+  });
+  const coverLetterResult = await runDocumentTailoringAgent({
+    source: coverLetterSource,
+    profile,
+    opportunity,
+  });
 
   return {
     cv: cvResult,

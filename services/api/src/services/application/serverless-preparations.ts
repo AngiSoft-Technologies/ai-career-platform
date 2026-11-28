@@ -172,12 +172,12 @@ export async function runServerlessPreparationCycle(
     elapsedMs: 0,
   };
 
-  // A bounded pool drains several candidates inside one function invocation.
-  // Each row still has its own database claim and Redis lease, so concurrency
-  // never lets two invocations work on the same preparation.
+  // One preparation at a time keeps the free NVIDIA quota from returning
+  // HTTP 429. Each row still has its own database claim and Redis lease, so
+  // concurrency never lets two invocations work on the same preparation.
   const concurrency = boundedInteger(
-    Number(process.env.SERVERLESS_PREPARATION_CONCURRENCY ?? 3),
-    3,
+    Number(process.env.SERVERLESS_PREPARATION_CONCURRENCY ?? 1),
+    1,
     1,
     5,
   );
