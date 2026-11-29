@@ -1,6 +1,14 @@
 import { Router } from "express";
+import { z } from "zod";
 import { query } from "../db/pool.js";
-import { getPublicOpportunity } from "../services/opportunities.js";
+import {
+  countOpportunities,
+  getPublicOpportunity,
+  opportunityFeedClauses,
+  opportunitySelect,
+  type OpportunityFilters,
+  type OpportunityRow,
+} from "../services/opportunities.js";
 
 export const publicRouter = Router();
 
@@ -128,10 +136,152 @@ const AFRICA_COUNTRIES = [
 
 const FEATURED_LIMIT = Number(process.env.FEATURED_LIMIT ?? 300);
 
-let featuredCache: { value: unknown; expiresAt: number } | null = null;
+const emptyToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
 
-publicRouter.get("/featured", async (_request, response, next) => {
+const featuredQuerySchema = z.object({
+  q: z.preprocess(emptyToUndefined, z.string().trim().max(120).optional()),
+  country: z.preprocess(
+    emptyToUndefined,
+    z.string().trim().min(1).max(100).optional(),
+  ),
+  workMode: z.preprocess(
+    emptyToUndefined,
+    z.enum(["onsite", "hybrid", "remote"]).optional(),
+  ),
+  employmentType: z.preprocess(
+    emptyToUndefined,
+    z.enum([
+      "full_time",
+      "part_time",
+      "contract",
+      "internship",
+      "trainee",
+      "industrial_attachment",
+      "freelance",
+    ]).optional(),
+  ),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(48).default(12),
+}).refine(({ page, pageSize }) => (page - 1) * pageSize <= 1_000_000, {
+  message: "The requested page is too deep",
+  path: ["page"],
+});
+
+let featuredCache: { value: unknown; expiresAt: number } | null = null;
+const featuredCatalogCache = new Map<
+  string,
+  { value: unknown; expiresAt: number }
+>();
+
+publicRouter.get("/featured", async (request, response, next) => {
   try {
+    const hasCatalogQuery = [
+      "q",
+      "country",
+      "workMode",
+      "employmentType",
+      "page",
+      "pageSize",
+    ].some((key) => request.query[key] !== undefined);
+
+    if (hasCatalogQuery) {
+      const parsed = featuredQuerySchema.safeParse(request.query);
+      if (!parsed.success) {
+        response.status(400).json({
+          error: "Invalid opportunity filters",
+          details: parsed.error.flatten().fieldErrors,
+        });
+        return;
+      }
+
+      const { q, country, workMode, employmentType, page, pageSize } =
+        parsed.data;
+      const filters: OpportunityFilters = {
+        q: q || undefined,
+        country,
+        workMode,
+        employmentType,
+        publicOnly: true,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      };
+      const cacheKey = JSON.stringify({
+        q,
+        country,
+        workMode,
+        employmentType,
+        page,
+        pageSize,
+      });
+      const cached = featuredCatalogCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        response.setHeader("Cache-Control", "public, max-age=30");
+        response.json(cached.value);
+        return;
+      }
+
+      const { clauses, values } = opportunityFeedClauses(filters);
+      const africaCountriesIndex = values.length + 1;
+      const limitIndex = values.length + 2;
+      const offsetIndex = values.length + 3;
+      const [result, total] = await Promise.all([
+        query<OpportunityRow>(
+          `${opportunitySelect}
+           WHERE ${clauses.join(" AND ")}
+           GROUP BY o.id, c.id
+           ORDER BY
+             CASE
+               WHEN o.country = 'Kenya' THEN 0
+               WHEN o.country = ANY($${africaCountriesIndex}::text[]) THEN 1
+               ELSE 2
+             END ASC,
+             o.posted_at DESC
+           LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
+          [...values, AFRICA_COUNTRIES, pageSize, (page - 1) * pageSize],
+        ),
+        countOpportunities(filters),
+      ]);
+
+      const value = {
+        jobs: result.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          company: row.company_name,
+          country: row.country,
+          city: row.city,
+          workMode: row.work_mode,
+          seniority: row.seniority,
+          employmentType: row.employment_type,
+          platform: row.platform,
+          postedAt: row.posted_at,
+          expiresAt: row.expires_at,
+          salaryMin: row.salary_min,
+          salaryMax: row.salary_max,
+          currency: row.currency,
+          riskScore:
+            row.risk_score === null ? null : Number(row.risk_score),
+          kenyaEligible: row.country === "Kenya",
+        })),
+        total,
+        page,
+        pageSize,
+        generatedAt: new Date().toISOString(),
+      };
+
+      if (featuredCatalogCache.size >= 100) {
+        const oldestKey = featuredCatalogCache.keys().next().value;
+        if (oldestKey) featuredCatalogCache.delete(oldestKey);
+      }
+      featuredCatalogCache.set(cacheKey, {
+        value,
+        expiresAt: Date.now() + 30_000,
+      });
+      response.setHeader("Cache-Control", "public, max-age=30");
+      response.json(value);
+      return;
+    }
+
     if (featuredCache && featuredCache.expiresAt > Date.now()) {
       response.json(featuredCache.value);
       return;

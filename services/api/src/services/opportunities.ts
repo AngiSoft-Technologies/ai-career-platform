@@ -16,6 +16,8 @@ export interface OpportunityFilters {
   eligibility?: Eligibility;
   /** Earliest `posted_at` to include (ISO timestamp), used by the daily feed. */
   postedSince?: string;
+  /** Public catalogue pages hide roles whose stated deadline has passed. */
+  publicOnly?: boolean;
   /**
    * Minimum computed match score. Applied after ranking, never in the shared
    * feed clauses: `score` is derived, not a column on `opportunities`.
@@ -197,11 +199,18 @@ export function opportunityFeedClauses(filters: OpportunityFilters): {
     "o.status = 'active'",
     "COALESCE(o.risk_action, 'publish') <> 'hold'",
   ];
+  if (filters.publicOnly) {
+    clauses.push("(o.expires_at IS NULL OR o.expires_at > now())");
+  }
   const values: unknown[] = [];
 
   if (filters.country) {
     values.push(`%${filters.country}%`);
-    clauses.push(`o.country ILIKE $${values.length}`);
+    clauses.push(
+      filters.publicOnly
+        ? `(o.country ILIKE $${values.length} OR o.city ILIKE $${values.length})`
+        : `o.country ILIKE $${values.length}`,
+    );
   }
   if (filters.q) {
     values.push(filters.q);

@@ -78,6 +78,7 @@ export interface FeaturedJob {
   city: string;
   workMode: string;
   seniority: string;
+  employmentType?: string;
   platform: string;
   postedAt: string;
   expiresAt?: string | null;

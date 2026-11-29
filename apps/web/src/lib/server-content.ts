@@ -66,3 +66,36 @@ export function fetchPublicFeaturedJobs(
 ): Promise<{ jobs: FeaturedJob[]; generatedAt: string } | null> {
   return fetchFeaturedJobs<{ jobs: FeaturedJob[]; generatedAt: string }>(revalidate);
 }
+
+export interface PublicOpportunityFilters {
+  q?: string;
+  country?: string;
+  workMode?: string;
+  employmentType?: string;
+  page: number;
+  pageSize: number;
+}
+
+/** Fetch one server-filtered page of the public, Africa-first opportunity catalogue. */
+export function fetchPublicOpportunityPage(
+  filters: PublicOpportunityFilters,
+): Promise<{
+  jobs: FeaturedJob[];
+  total: number;
+  page: number;
+  pageSize: number;
+  generatedAt: string;
+} | null> {
+  const params = new URLSearchParams({
+    page: String(filters.page),
+    pageSize: String(filters.pageSize),
+  });
+  for (const key of ["q", "country", "workMode", "employmentType"] as const) {
+    const value = filters[key]?.trim();
+    if (value) params.set(key, value);
+  }
+  return getJson(
+    `${API_URL}/public/featured?${params.toString()}`,
+    30,
+  );
+}
